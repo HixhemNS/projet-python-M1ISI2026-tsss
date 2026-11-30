@@ -1,25 +1,30 @@
-import pygame  # Bibliothèque graphique utilisée pour créer et dessiner les images (Surface, draw…)
-from constants import TILE_SIZE , TERRAIN_GRIP  # Taille d'une case en pixels (64), définie dans constants.py
+import random
+import pygame
+
+from constants import TILE_SIZE
 
 
-import random  # À ajouter en haut du fichier (s'il n'y est pas déjà)
+class RoadTile:
+    """Représente une case du circuit (terrain + bloc éventuel)."""
 
-
-class RoadTile:  # Représente une case du circuit (une seule case de la grille)
-
-    def __init__(self, col: int, row: int, type: str):  # Constructeur : crée une case à la position (colonne, ligne) de la grille
+    def __init__(self, col: int, row: int, type: str, block: str | None = None):
+        """Initialise la position, le type de terrain et le bloc éventuel de la case."""
         self.col = col  # Numéro de colonne de la case dans la grille (0 à 15)
         self.row = row  # Numéro de ligne de la case dans la grille (0 à 11)
         self.type = type  # Type de la case : "route", "herbe", "terre", "glace" ou "vide"
+        self.block = block
         self.sprite: pygame.Surface | None = None  # Image de la case, gardée en mémoire (cache). None au départ, car elle n'est créée qu'au premier affichage
-        self.coef= TERRAIN_GRIP[type]
 
-    def get_sprite(self, tile_size: int = TILE_SIZE) -> pygame.Surface:  # Renvoie l'image de la case à la taille demandée (64 px par défaut)
-        if self.sprite and self.sprite.get_width() == tile_size:  # Si l'image existe déjà ET a la bonne taille, on la réutilise sans la redessiner
-            return self.sprite  # Renvoie directement l'image déjà en cache
+    def get_sprite(self) -> pygame.Surface:
+        """Génère et met en cache la texture procédurale de la case selon son terrain et son bloc."""
+        # Réutilise la surface déjà dessinée pour éviter de recalculer les pixels à chaque frame
+        if self.sprite is not None:
+            return self.sprite
 
-        s = tile_size  # Raccourci pour la taille de la case
-        rng = random.Random(self.col * 1000 + self.row)  # Hasard "fixe" propre à chaque case : chaque case garde le même dessin, mais elles sont toutes un peu différentes
+        s = TILE_SIZE
+        # Graine déterministe liée aux coordonnées pour obtenir un rendu varié mais reproductible
+        # Hasard "fixe" propre à chaque case : chaque case garde le même dessin, mais elles sont toutes un peu différentes
+        rng = random.Random(self.col * 1000 + self.row)
         surface = pygame.Surface((s, s), pygame.SRCALPHA)  # Image carrée qui accepte la transparence (utile pour la case "vide")
 
         if self.type == "route":  # ---- ASPHALTE ----
@@ -75,6 +80,23 @@ class RoadTile:  # Représente une case du circuit (une seule case de la grille)
 
         # ---- VIDE ---- : on ne dessine rien, la case reste transparente (on voit le fond de la fenêtre)
 
+        # --- Dessin des blocs spéciaux ---
+        if self.block == "arrivee":
+            cell = s // 4
+            for r in range(4):
+                for c in range(4):
+                    color = (245, 245, 245) if (r + c) % 2 == 0 else (25, 25, 25)
+                    pygame.draw.rect(surface, color, (c * cell, r * cell, cell, cell))
+        elif self.block == "checkpoint":
+            pygame.draw.rect(surface, (70, 170, 255), (4, 4, s - 8, s - 8), 4)
+        elif self.block == "boost":
+            pygame.draw.polygon(
+                surface,
+                (255, 165, 0),
+                [(s // 4, s // 4), (3 * s // 4, s // 2), (s // 4, 3 * s // 4)],
+            )
+        elif self.block in ("depart1", "depart2"):
+            pygame.draw.rect(surface, (255, 255, 255), (8, 8, s - 16, s - 16), 2)
+
         self.sprite = surface  # Enregistre l'image dans le cache pour les prochains appels
         return self.sprite  # Renvoie l'image qu'on vient de créer
-
