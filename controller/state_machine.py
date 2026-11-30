@@ -2,35 +2,26 @@ import pygame
 
 from constants import (
     GameState,
-    MENU_JOUER, MENU_CHOISIR_CIRCUIT, MENU_CHOISIR_VOITURES, MENU_QUITTER,
-    PAUSE_CONTINUER, PAUSE_MENU_PRINCIPAL,
+    MENU_JOUER,
+    MENU_CHOISIR_CIRCUIT,
+    MENU_CHOISIR_VOITURES,
+    MENU_QUITTER,
+    PAUSE_CONTINUER,
+    PAUSE_MENU_PRINCIPAL,
 )
 
 
 class StateMachine:
-    """Gère les écrans du jeu (menu, course, pause...) et les touches du clavier."""
+    """Automate à états finis gérant les écrans du jeu et les touches."""
 
-    def __init__(self, model, actions):
-        self.model = model      # Contient l'état actuel du jeu (model.state)
-        self.actions = actions  # Dictionnaire : nom de l'action -> fonction à appeler
+    def __init__(self, model, quit_callback):
+        """Initialise l'automate avec le modèle à piloter et la fonction d'arrêt du jeu."""
+        self.model = model
+        self.quit_callback = quit_callback
 
-    # ---------- Petites fonctions utiles ----------
-
-    def faire(self, action):
-        """Lance une action sans changer d'écran."""
-        self.actions[action]()
-
-    def aller_a(self, nouvel_etat, action):
-        """Change d'écran, puis lance l'action."""
-        self.model.state = nouvel_etat
-        self.actions[action]()
-
-    # ---------- Quand on appuie sur une touche ----------
-
-    def handle_key(self, key):
-        """Appelle la bonne fonction selon l'écran actuel."""
+    def handle_key(self, key: int) -> None:
+        """Redirige l'appui d'une touche vers le gestionnaire correspondant à l'état courant."""
         etat = self.model.state
-
         if etat == GameState.MENU:
             self.touche_menu(key)
         elif etat == GameState.CHOIX_CIRCUIT:
@@ -46,90 +37,106 @@ class StateMachine:
 
     # ---------- Menu principal ----------
 
-    def touche_menu(self, key):
+    def touche_menu(self, key: int) -> None:
+        """Gère la navigation et la validation des options dans le menu principal."""
         if key == pygame.K_UP:
-            self.faire("menu_up")
+            self.model.move_menu(-1)
         elif key == pygame.K_DOWN:
-            self.faire("menu_down")
+            self.model.move_menu(1)
         elif key == pygame.K_ESCAPE:
-            self.faire("quit")
+            self.quit_callback()
         elif key == pygame.K_RETURN:
             choix = self.model.menu_index
             if choix == MENU_JOUER:
-                self.aller_a(GameState.RACING, "menu_start")
+                self.model.state = GameState.RACING
+                self.model.start_race()
             elif choix == MENU_CHOISIR_CIRCUIT:
-                self.aller_a(GameState.CHOIX_CIRCUIT, "open_circuit_choice")
+                self.model.state = GameState.CHOIX_CIRCUIT
+                self.model.open_circuit_choice()
             elif choix == MENU_CHOISIR_VOITURES:
-                self.aller_a(GameState.CHOIX_VOITURES, "open_car_choice")
+                self.model.state = GameState.CHOIX_VOITURES
+                self.model.open_car_choice()
             elif choix == MENU_QUITTER:
-                self.faire("quit")
+                self.quit_callback()
 
     # ---------- Choix du circuit ----------
 
-    def touche_choix_circuit(self, key):
+    def touche_choix_circuit(self, key: int) -> None:
+        """Gère la sélection, la confirmation ou l'annulation du circuit."""
         if key == pygame.K_UP:
-            self.faire("circuit_up")
+            self.model.move_circuit_choice(-1)
         elif key == pygame.K_DOWN:
-            self.faire("circuit_down")
+            self.model.move_circuit_choice(1)
         elif key == pygame.K_RETURN:
-            self.aller_a(GameState.MENU, "confirm_circuit")
+            self.model.confirm_circuit_choice()
+            self.model.state = GameState.MENU
         elif key == pygame.K_ESCAPE:
-            self.aller_a(GameState.MENU, "cancel_circuit")
+            # Restaure le circuit précédemment validé si le joueur annule sa sélection
+            self.model.cancel_circuit_choice()
+            self.model.state = GameState.MENU
 
     # ---------- Choix des voitures ----------
 
-    def touche_choix_voitures(self, key):
+    def touche_choix_voitures(self, key: int) -> None:
+        """Gère le changement de couleur de voiture pour chaque joueur et la validation."""
         if key == pygame.K_q:
-            self.faire("car_prev_1")
+            self.model.change_car(0, -1)
         elif key == pygame.K_d:
-            self.faire("car_next_1")
+            self.model.change_car(0, 1)
         elif key == pygame.K_LEFT:
-            self.faire("car_prev_2")
+            self.model.change_car(1, -1)
         elif key == pygame.K_RIGHT:
-            self.faire("car_next_2")
+            self.model.change_car(1, 1)
         elif key == pygame.K_RETURN:
-            self.aller_a(GameState.MENU, "confirm_cars")
+            self.model.confirm_car_choice()
+            self.model.state = GameState.MENU
         elif key == pygame.K_ESCAPE:
-            self.aller_a(GameState.MENU, "cancel_cars")
+            # Restaure les choix initiaux pour ignorer les modifications non validées
+            self.model.cancel_car_choice()
+            self.model.state = GameState.MENU
 
     # ---------- Pendant la course ----------
     # La conduite (Z/S/Q/D, flèches...) n'est pas gérée ici, mais dans InputHandler.
 
-    def touche_course(self, key):
-        if key == pygame.K_SPACE:
-            self.faire("use_object_1")
-        elif key == pygame.K_RETURN:
-            self.faire("use_object_2")
-        elif key == pygame.K_ESCAPE:
-            self.aller_a(GameState.PAUSE, "open_pause")
+    def touche_course(self, key: int) -> None:
+        """Met la course en pause lorsque le joueur appuie sur Échap."""
+        if key == pygame.K_ESCAPE:
+            self.model.reset_pause()
+            self.model.state = GameState.PAUSE
 
     # ---------- Menu pause ----------
 
-    def touche_pause(self, key):
+    def touche_pause(self, key: int) -> None:
+        """Gère la navigation dans le menu de pause et la reprise ou le retour au menu."""
         if key == pygame.K_UP:
-            self.faire("pause_up")
+            self.model.move_pause(-1)
         elif key == pygame.K_DOWN:
-            self.faire("pause_down")
+            self.model.move_pause(1)
         elif key == pygame.K_ESCAPE:
-            self.aller_a(GameState.RACING, "resume")
+            self.model.reset_pause()
+            self.model.state = GameState.RACING
         elif key == pygame.K_RETURN:
             choix = self.model.pause_index
+            self.model.reset_pause()
             if choix == PAUSE_CONTINUER:
-                self.aller_a(GameState.RACING, "resume")
+                self.model.state = GameState.RACING
             elif choix == PAUSE_MENU_PRINCIPAL:
-                self.aller_a(GameState.MENU, "back_to_menu")
+                self.model.state = GameState.MENU
 
     # ---------- Fin de course ----------
 
-    def touche_fin_course(self, key):
+    def touche_fin_course(self, key: int) -> None:
+        """Permet de revenir au menu principal ou de relancer immédiatement la course."""
         if key == pygame.K_RETURN:
-            self.aller_a(GameState.MENU, "back_to_menu")
+            self.model.reset_pause()
+            self.model.state = GameState.MENU
         elif key == pygame.K_r:
-            self.aller_a(GameState.RACING, "replay")
+            self.model.state = GameState.RACING
+            self.model.start_race()
 
     # ---------- Vérifié à chaque image (sans touche) ----------
 
-    def check_automatic(self):
-        """Si la course est finie, on passe à l'écran de fin."""
+    def check_automatic(self) -> None:
+        """Déclenche automatiquement l'écran de fin dès qu'un joueur atteint le nombre de tours requis."""
         if self.model.state == GameState.RACING and self.model.is_race_finished():
-            self.aller_a(GameState.FIN_COURSE, "end_race")
+            self.model.state = GameState.FIN_COURSE
