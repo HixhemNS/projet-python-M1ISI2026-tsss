@@ -1,0 +1,80 @@
+import pygame  # Bibliothèque graphique utilisée pour créer et dessiner les images (Surface, draw…)
+from constants import TILE_SIZE , TERRAIN_GRIP  # Taille d'une case en pixels (64), définie dans constants.py
+
+
+import random  # À ajouter en haut du fichier (s'il n'y est pas déjà)
+
+
+class RoadTile:  # Représente une case du circuit (une seule case de la grille)
+
+    def __init__(self, col: int, row: int, type: str):  # Constructeur : crée une case à la position (colonne, ligne) de la grille
+        self.col = col  # Numéro de colonne de la case dans la grille (0 à 15)
+        self.row = row  # Numéro de ligne de la case dans la grille (0 à 11)
+        self.type = type  # Type de la case : "route", "herbe", "terre", "glace" ou "vide"
+        self.sprite: pygame.Surface | None = None  # Image de la case, gardée en mémoire (cache). None au départ, car elle n'est créée qu'au premier affichage
+        self.coef= TERRAIN_GRIP[type]
+
+    def get_sprite(self, tile_size: int = TILE_SIZE) -> pygame.Surface:  # Renvoie l'image de la case à la taille demandée (64 px par défaut)
+        if self.sprite and self.sprite.get_width() == tile_size:  # Si l'image existe déjà ET a la bonne taille, on la réutilise sans la redessiner
+            return self.sprite  # Renvoie directement l'image déjà en cache
+
+        s = tile_size  # Raccourci pour la taille de la case
+        rng = random.Random(self.col * 1000 + self.row)  # Hasard "fixe" propre à chaque case : chaque case garde le même dessin, mais elles sont toutes un peu différentes
+        surface = pygame.Surface((s, s), pygame.SRCALPHA)  # Image carrée qui accepte la transparence (utile pour la case "vide")
+
+        if self.type == "route":  # ---- ASPHALTE ----
+            surface.fill((62, 63, 70))  # Gris foncé de base
+            for _ in range(s * s // 4):  # Petits grains de gravier clairs et foncés
+                g = rng.randint(-18, 18)
+                surface.set_at((rng.randrange(s), rng.randrange(s)), (62 + g, 63 + g, 70 + g))
+            if rng.random() < 0.4:  # Une fissure sur environ 40 % des cases
+                x, y = rng.randrange(s), rng.randrange(s)
+                for _ in range(5):  # La fissure est une suite de petits segments en zigzag
+                    nx, ny = x + rng.randint(-6, 6), y + rng.randint(-6, 6)
+                    pygame.draw.line(surface, (42, 42, 48), (x, y), (nx, ny), 1)
+                    x, y = nx, ny
+
+        elif self.type == "herbe":  # ---- HERBE ----
+            surface.fill((58, 125, 48))  # Vert de base
+            for _ in range(s * s // 3):  # Variations de teinte pour éviter un aplat uniforme
+                g = rng.randint(-15, 15)
+                surface.set_at((rng.randrange(s), rng.randrange(s)), (58 + g, 125 + g, 48 + g // 2))
+            for _ in range(s * 2):  # Brins d'herbe (petits traits verticaux de plusieurs verts)
+                x, y = rng.randrange(s), rng.randrange(s)
+                couleur = rng.choice([(78, 160, 60), (45, 105, 38), (95, 178, 72)])
+                pygame.draw.line(surface, couleur, (x, y), (x + rng.randint(-2, 2), y - rng.randint(3, 6)))
+            for _ in range(rng.randint(0, 2)):  # Quelques petites fleurs jaunes ou blanches
+                pygame.draw.circle(surface, rng.choice([(240, 225, 90), (250, 250, 250)]), (rng.randrange(s), rng.randrange(s)), 1)
+
+        elif self.type == "terre":  # ---- TERRE ----
+            surface.fill((122, 86, 54))  # Marron de base
+            for _ in range(s * s // 3):  # Grain de la terre
+                g = rng.randint(-20, 20)
+                surface.set_at((rng.randrange(s), rng.randrange(s)), (122 + g, 86 + g, 54 + g))
+            for _ in range(s // 6):  # Petits cailloux avec une ombre, pour donner du relief
+                x, y, r = rng.randrange(s), rng.randrange(s), rng.randint(1, 3)
+                pygame.draw.circle(surface, (90, 64, 42), (x + 1, y + 1), r)  # Ombre (décalée en bas à droite)
+                pygame.draw.circle(surface, (155, 135, 110), (x, y), r)  # Caillou
+
+        elif self.type == "glace":  # ---- GLACE ----
+            surface.fill((185, 220, 240))  # Bleu très clair de base
+            for _ in range(s * s // 5):  # Légères variations de bleu
+                g = rng.randint(-12, 12)
+                surface.set_at((rng.randrange(s), rng.randrange(s)), (185 + g, 220 + g, 240 + g // 2))
+            reflets = pygame.Surface((s, s), pygame.SRCALPHA)  # Calque transparent pour les reflets
+            for _ in range(3):  # Reflets diagonaux semi-transparents (effet brillant)
+                x = rng.randrange(-s, s)
+                pygame.draw.line(reflets, (255, 255, 255, 70), (x, s), (x + s, 0), rng.randint(2, 6))
+            surface.blit(reflets, (0, 0))  # Colle les reflets sur la glace
+            for _ in range(2):  # Fines fissures blanches dans la glace
+                x, y = rng.randrange(s), rng.randrange(s)
+                for _ in range(4):
+                    nx, ny = x + rng.randint(-8, 8), y + rng.randint(-8, 8)
+                    pygame.draw.line(surface, (240, 250, 255), (x, y), (nx, ny), 1)
+                    x, y = nx, ny
+
+        # ---- VIDE ---- : on ne dessine rien, la case reste transparente (on voit le fond de la fenêtre)
+
+        self.sprite = surface  # Enregistre l'image dans le cache pour les prochains appels
+        return self.sprite  # Renvoie l'image qu'on vient de créer
+
